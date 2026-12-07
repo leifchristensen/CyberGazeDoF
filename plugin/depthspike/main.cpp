@@ -30,6 +30,8 @@ std::atomic<ID3D12Resource*> g_chosen{nullptr};   // the scene depth texture we 
 ID3D12Resource* g_snapRes = nullptr;             // default-heap buffer holding the snapshot of its depth plane
 D3D12_PLACED_SUBRESOURCE_FOOTPRINT g_snapFp{};
 std::atomic<bool> g_snapReady{false};
+std::atomic<unsigned long long> g_armAt{0}; // capture only after this frame number
+UINT64 g_expW = 0; UINT g_expH = 0; DXGI_FORMAT g_expFmt = DXGI_FORMAT_UNKNOWN; ID3D12Resource* g_keep = nullptr; // keeps the chosen texture alive
 std::atomic<unsigned long long> g_capCount{0}, g_frame{0}, g_capFrame{0};
 FILE* g_log = nullptr;
 std::unordered_map<ID3D12Resource*, Info> g_info;
@@ -176,7 +178,7 @@ void STDMETHODCALLTYPE HBarrier(ID3D12GraphicsCommandList* l, UINT n, const D3D1
     // and cannot have been overwritten by other resources sharing the same memory.
     try
     {
-        if (!g_snapReady) return;
+        if (!g_snapReady || g_frame.load() < g_armAt.load()) return;
         ID3D12Resource* want = g_chosen;
         for (UINT i = 0; i < n; ++i)
         {
@@ -185,8 +187,17 @@ void STDMETHODCALLTYPE HBarrier(ID3D12GraphicsCommandList* l, UINT n, const D3D1
             if (x.Flags & D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY) continue;
             if (!(x.Transition.StateBefore & D3D12_RESOURCE_STATE_DEPTH_WRITE) || (x.Transition.StateAfter & D3D12_RESOURCE_STATE_DEPTH_WRITE)) continue;
             if (l->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT) continue;
+            // The depth plane is subresource 0 and the stencil plane is subresource 1. Only act on a barrier that covers
+            // the depth plane, and only ever transition plane 0, so we never assume the stencil plane's state.
+            if (x.Transition.Subresource != D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES && x.Transition.Subresource != 0) continue;
+            {   // the texture must still be exactly what we sized the snapshot for
+                D3D12_RESOURCE_DESC dd = want->GetDesc();
+                if (dd.Width != g_expW || dd.Height != g_expH || dd.Format != g_expFmt) continue;
+            }
+            if (g_capCount < 5) Log("capture #%llu: barrier subres=%u before=0x%x after=0x%x flags=0x%x listType=%d", (unsigned long long)g_capCount + 1,
+                (unsigned)x.Transition.Subresource, (unsigned)x.Transition.StateBefore, (unsigned)x.Transition.StateAfter, (unsigned)x.Flags, (int)l->GetType());
             D3D12_RESOURCE_BARRIER t{}; t.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-            t.Transition.pResource = want; t.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            t.Transition.pResource = want; t.Transition.Subresource = 0;
             t.Transition.StateBefore = x.Transition.StateAfter; t.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
             oBarrier(l, 1, &t);
             D3D12_TEXTURE_COPY_LOCATION dst{}; dst.pResource = g_snapRes; dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; dst.PlacedFootprint = g_snapFp;
@@ -290,7 +301,12 @@ bool EnsureObjects(ID3D12Resource* res)
             g_rb.snapSize = total;
         }
         g_snapFp = fp;
+        res->AddRef();
+        if (g_keep) g_keep->Release();
+        g_keep = res;
+        g_expW = d.Width; g_expH = d.Height; g_expFmt = d.Format;
         g_chosen = res;
+        g_armAt = g_frame.load() + 150; // wait about 150 frames before capturing, so loading screens are not touched
         g_snapReady = true;
         Log("snapshot target set: %p %ux%u footprint pitch=%u texel=%uB", (void*)res, g_rb.w, g_rb.h, fp.Footprint.RowPitch, g_rb.texelBytes);
     }
@@ -505,7 +521,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle, RED4ext::v1::
     if (aReason == RED4ext::v1::EMainReason::Load)
     {
         OpenLog();
-        Log("CyberGazeDoF depth spike 2c loaded");
+        Log("CyberGazeDoF depth spike 2d loaded");
         InstallHooks();
         g_run = true;
         g_thread = std::thread(Summary);
@@ -527,7 +543,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"CyberGazeDoF.DepthSpike";
     aInfo->author = L"CyberGazeDoF";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 4, 0);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 5, 0);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
