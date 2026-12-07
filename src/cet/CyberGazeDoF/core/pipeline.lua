@@ -84,7 +84,7 @@ local function run(dt)
     S.depthKind = kind
     -- Eye model, worked in dioptres (1/metres): wait `latency` before reacting, ignore changes inside the
     -- `threshold` dead zone, then ease toward the target (faster when relaxing to far).
-    local tD = 1.0 / math.max(target, 0.2)
+    local tD = 1.0 / math.max(target, Config.minFocus)
     if S.smoothed == nil then S.curD, S.moving, S.pendT, S.pendD = tD, false, 0, tD end
     local err = tD - S.curD
     if not S.moving then
@@ -106,7 +106,7 @@ local function run(dt)
 
     -- Blur depends on the difference in eye vergence (dioptres, 1/m), not on a ratio of distances: focusing at 20 m barely
     -- changes the angle between the eyes versus 200 m, so little blur; focusing at 1 m makes small depth steps blur a lot.
-    local fD = 1.0 / math.max(S.smoothed, 0.2)
+    local fD = 1.0 / math.max(S.smoothed, Config.minFocus)
     local blur = Config.blurMax
     if Config.blurDiopters > 0 and fD > Config.blurDiopters then blur = 1.0 / (fD - Config.blurDiopters) end
     blur = math.min(Config.blurMax, math.max(blur, S.smoothed + Config.blurOffset))

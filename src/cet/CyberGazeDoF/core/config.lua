@@ -8,7 +8,8 @@ return {
 
     -- Depth-buffer focus (used whenever the CyberGazeDoF depth plugin is installed; otherwise the raycast is used).
     depthNear = 0.0146,       -- reversed-Z constant: raw depth = near / distance; refined at run time against the raycast
-    viewModelMax = 0.30,      -- depth nearer than this (m) is the first-person arm/weapon
+    viewModelRaw = 0.25,      -- raw depth above this is the first-person arm/weapon (they read about 0.9; nothing in the world is this close)
+    minFocus = 0.05,          -- nearest focus distance (m) the eye model will use; faces and cloth can be this close
     viewModelFocus = 0.60,    -- focus distance (m) used while looking at the arm/weapon
 
     focus = 5.0,              -- manual test values (metres)

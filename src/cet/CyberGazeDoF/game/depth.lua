@@ -2,7 +2,7 @@
 -- The raw value is reversed-Z: 0 = infinitely far, larger = nearer, roughly raw = near / distance.
 -- The camera's near-plane value is not known, so it is learned while playing by comparing the depth with the raycast
 -- distance wherever both agree (see Depth.learn). First-person arms and weapon are drawn with a squeezed depth range, so
--- anything nearer than Config.viewModelMax metres is reported as "view model" instead of a trustworthy distance.
+-- anything with raw depth above Config.viewModelRaw is reported as "view model" instead of a trustworthy distance.
 local Config = require("core/config")
 local Log = require("core/log")
 
@@ -33,9 +33,9 @@ end
 function Depth.classify(raw)
     if raw == nil then return nil end
     if raw <= 1e-7 then return "far", Config.maxRay end
+    if raw > Config.viewModelRaw then return "viewmodel", Config.viewModelFocus end
     local z = Depth.near / raw
-    if z < Config.viewModelMax then return "viewmodel", Config.viewModelFocus end
-    return "world", math.min(z, Config.maxRay)
+    return "world", math.max(Config.minFocus, math.min(z, Config.maxRay))
 end
 
 -- Learns the near-plane constant from a raycast hit that the depth agrees with: near = raw * distance.
