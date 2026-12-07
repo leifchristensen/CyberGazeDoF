@@ -30,7 +30,7 @@ local CHECKS = {
         return not player:IsAttached() or req == nil or req:IsPreGame() or req:IsGamePaused()
     end },
     { "vehicle", function(player)
-        return Config.vehicleMode == "off" and Game.GetMountedVehicle(player) ~= nil
+        return Game.GetMountedVehicle(player) ~= nil
     end },
     { "scanner", function(player)
         local bb, f = blackboard(player)
@@ -50,19 +50,35 @@ local CHECKS = {
     end },
 }
 
+-- Which "allow DoF while ..." setting controls each state check (nil = a plain on/off rule in Config.checks).
+local ALLOW_KEY = { vehicle = "driving", aiming = "aiming", scanner = "scanner" }
+
 -- Returns the name of the first check that blocks DoF, or nil when DoF may run.
+-- A state the player allowed (e.g. aiming) never blocks, and while one is active the "weapon drawn" rule
+-- is skipped too, because aiming, scanning or driving would otherwise trip it every time.
 function Gating.blockReason()
     local player = Game.GetPlayer()
     if player == nil then return "no player" end
+    local allowedStateActive = false
+    local blockedBy
     for _, c in ipairs(CHECKS) do
         local name, fn = c[1], c[2]
-        if Config.checks[name] then
-            local ok, blocked = pcall(fn, player)
-            if not ok then warnOnce(name, blocked)
-            elseif blocked then return name end
+        local allowKey = ALLOW_KEY[name]
+        local enabled
+        if allowKey then enabled = true else enabled = Config.checks[name] end
+        if enabled and not (name == "weapon" and allowedStateActive) then
+            local ok, hit = pcall(fn, player)
+            if not ok then warnOnce(name, hit)
+            elseif hit then
+                if allowKey and Config.allow[allowKey] then
+                    allowedStateActive = true
+                elseif not blockedBy then
+                    blockedBy = name
+                end
+            end
         end
     end
-    return nil
+    return blockedBy
 end
 
 -- Raw result of every check, ignoring the enable switches. For verifying the checks in game.

@@ -53,12 +53,14 @@ function Menu.build()
 
     ns.addSwitch(root .. "/gating", "Gating enabled", "Master switch for all the rules below.", Config.gating, true,
         function(v) Config.gating = v end)
-    for _, c in ipairs({ { "paused", "Game paused or in menus" }, { "vehicle", "Driving (see vehicle rule)" }, { "scanner", "Scanner is on" },
-        { "aiming", "Aiming down sights" }, { "combat", "In combat" }, { "weapon", "A weapon is drawn" } }) do
+    for _, c in ipairs({ { "paused", "Game paused or in menus" }, { "combat", "In combat" }, { "weapon", "A weapon is drawn" } }) do
         ns.addSwitch(root .. "/gating", c[2], "", Config.checks[c[1]], true, function(v) Config.checks[c[1]] = v end)
     end
-    ns.addSelectorString(root .. "/gating", "While driving", "Whether DoF stays active in vehicles.",
-        { "DoF off", "DoF on" }, 1, 1, function(i) Config.vehicleMode = (i == 2) and "on" or "off" end)
+    ns.addSubcategory(root .. "/allow", "Allow DoF while")
+    for _, c in ipairs({ { "aiming", "Aiming down sights", false }, { "driving", "Driving", false }, { "scanner", "Using the scanner", true } }) do
+        ns.addSwitch(root .. "/allow", c[2], "On = DoF stays active in this state. Off = DoF switches off.", Config.allow[c[1]], c[3],
+            function(v) Config.allow[c[1]] = v end)
+    end
 
     backendSelector(ns, root .. "/backends", "dof", "DoF backend", "auto picks the first one that works.")
     backendSelector(ns, root .. "/backends", "gaze", "Gaze backend", "auto picks the first one that works.")
