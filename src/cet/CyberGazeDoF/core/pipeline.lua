@@ -54,7 +54,7 @@ local function run(dt)
     local step = S.acc
     S.acc = 0
 
-    local reason = Config.gating and Gating.blockReason() or nil
+    local reason = Gating.blockReason()
     if reason then
         S.status = "off: " .. reason
         release()

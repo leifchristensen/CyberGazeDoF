@@ -50,12 +50,12 @@ local CHECKS = {
     end },
 }
 
--- Which "allow DoF while ..." setting controls each state check (nil = a plain on/off rule in Config.checks).
-local ALLOW_KEY = { vehicle = "driving", aiming = "aiming", scanner = "scanner" }
+-- Check name -> the "Allow DoF while ..." setting that controls it. "paused" has none: it always blocks.
+local ALLOW_KEY = { vehicle = "driving", aiming = "aiming", scanner = "scanner", combat = "combat", weapon = "weapon" }
 
--- Returns the name of the first check that blocks DoF, or nil when DoF may run.
--- A state the player allowed (e.g. aiming) never blocks, and while one is active the "weapon drawn" rule
--- is skipped too, because aiming, scanning or driving would otherwise trip it every time.
+-- Returns the name of the first state that blocks DoF, or nil when DoF may run.
+-- A state the player allowed never blocks. While an allowed state is active, the "weapon drawn" rule is skipped,
+-- because aiming, scanning, driving or fighting would otherwise trip it every time.
 function Gating.blockReason()
     local player = Game.GetPlayer()
     if player == nil then return "no player" end
@@ -64,9 +64,7 @@ function Gating.blockReason()
     for _, c in ipairs(CHECKS) do
         local name, fn = c[1], c[2]
         local allowKey = ALLOW_KEY[name]
-        local enabled
-        if allowKey then enabled = true else enabled = Config.checks[name] end
-        if enabled and not (name == "weapon" and allowedStateActive) then
+        if not (name == "weapon" and allowedStateActive) then
             local ok, hit = pcall(fn, player)
             if not ok then warnOnce(name, hit)
             elseif hit then
@@ -81,7 +79,7 @@ function Gating.blockReason()
     return blockedBy
 end
 
--- Raw result of every check, ignoring the enable switches. For verifying the checks in game.
+-- Raw result of every check, ignoring the allow settings. For verifying the checks in game.
 function Gating.dump()
     local player = Game.GetPlayer()
     local out = {}

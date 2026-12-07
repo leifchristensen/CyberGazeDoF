@@ -19,7 +19,10 @@ function B.sample()
     if not f then return { valid = false } end
     local ok, g = pcall(f)
     if not ok or g == nil then return { valid = false } end
-    local x, y = g.x, g.y
+    -- Vector2 fields are capitalised (X, Y) in the game's types; accept lowercase too.
+    local x, y = g.X, g.Y
+    if x == nil then x = g.x end
+    if y == nil then y = g.y end
     if x == nil or y == nil or x ~= x or y ~= y then return { valid = false } end
     if x < 0 or y < 0 or x > 1 or y > 1 then return { valid = false, x = x, y = y } end
     return { valid = true, x = x, y = y }

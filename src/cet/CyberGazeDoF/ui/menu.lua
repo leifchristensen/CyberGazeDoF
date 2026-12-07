@@ -33,7 +33,7 @@ function Menu.build()
     local root = "/CyberGazeDoF"
     ns.addTab(root, "CyberGazeDoF")
     ns.addSubcategory(root .. "/main", "Focus")
-    ns.addSubcategory(root .. "/gating", "Switch DoF off when")
+    ns.addSubcategory(root .. "/allow", "Allow DoF while")
     ns.addSubcategory(root .. "/backends", "Backends (swappable parts)")
     ns.addSubcategory(root .. "/manual", "Manual test")
     ns.addSubcategory(root .. "/probe", "Probes")
@@ -51,14 +51,10 @@ function Menu.build()
     ns.addSwitch(root .. "/main", "FOV value is vertical", "Turn off if the gaze point lands off-target horizontally.", Config.fovIsVertical, true,
         function(v) Config.fovIsVertical = v end)
 
-    ns.addSwitch(root .. "/gating", "Gating enabled", "Master switch for all the rules below.", Config.gating, true,
-        function(v) Config.gating = v end)
-    for _, c in ipairs({ { "paused", "Game paused or in menus" }, { "combat", "In combat" }, { "weapon", "A weapon is drawn" } }) do
-        ns.addSwitch(root .. "/gating", c[2], "", Config.checks[c[1]], true, function(v) Config.checks[c[1]] = v end)
-    end
-    ns.addSubcategory(root .. "/allow", "Allow DoF while")
-    for _, c in ipairs({ { "aiming", "Aiming down sights", false }, { "driving", "Driving", false }, { "scanner", "Using the scanner", true } }) do
-        ns.addSwitch(root .. "/allow", c[2], "On = DoF stays active in this state. Off = DoF switches off.", Config.allow[c[1]], c[3],
+    -- On = DoF stays active in that state; off = DoF switches off. Menus, pause and cutscenes always switch it off.
+    for _, c in ipairs({ { "aiming", "Aiming down sights", false }, { "driving", "Driving", false }, { "scanner", "Using the scanner", true },
+        { "combat", "In combat", false }, { "weapon", "A weapon is drawn", false } }) do
+        ns.addSwitch(root .. "/allow", c[2], "On = DoF stays active. Off = DoF switches off.", Config.allow[c[1]], c[3],
             function(v) Config.allow[c[1]] = v end)
     end
 

@@ -2,11 +2,9 @@
 return {
     enabled = false,          -- master switch for the focus pipeline
     mode = "centre",          -- "centre" (screen centre) or "gaze" (tracker)
-    gating = true,            -- switch DoF off in the states below
-    -- "Allow DoF while ...": when true the state no longer switches DoF off. Defaults: off for driving and aiming, on for the scanner.
-    allow = { driving = false, aiming = false, scanner = true },
-    -- Rules that switch DoF off. The three states above are controlled by `allow` instead.
-    checks = { paused = true, combat = true, weapon = true },
+    -- "Allow DoF while ...": false = DoF switches off in that state, true = it stays on.
+    -- Paused/menus/cutscenes always switch DoF off and are not configurable.
+    allow = { aiming = false, driving = false, scanner = true, combat = false, weapon = false },
 
     focus = 5.0,              -- manual test values (metres)
     blur = 4.0,
