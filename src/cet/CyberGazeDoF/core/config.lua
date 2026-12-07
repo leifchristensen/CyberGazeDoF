@@ -24,8 +24,6 @@ return {
     -- screen rectangle (normalized) focuses at a fixed near distance.
     vm = { enabled = false, requireWeapon = true, xMin = 0.55, yMin = 0.45, distance = 0.7 },
 
-    dwell = 0.15,             -- seconds a gaze must stay put before focus follows it
-    dwellRadius = 0.03,       -- normalized screen distance counted as "the same spot"
     holdTime = 1.5,           -- seconds to keep the last focus when gaze is lost, then fall back to centre
     hudMask = {},             -- list of { xMin, yMin, xMax, yMax } in normalized screen coordinates to ignore
     fovIsVertical = true,     -- how GetActiveCameraFOV is interpreted; verify against a known object

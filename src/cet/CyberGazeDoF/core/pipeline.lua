@@ -11,7 +11,6 @@ local Pipeline = {}
 local S = {
     acc = 0, errors = 0, applied = false, smoothed = nil,
     gx = 0.5, gy = 0.5,            -- accepted gaze point
-    cx = nil, cy = nil, dwellT = 0, -- candidate point and how long it has stayed put
     invalidT = 0,
     status = "idle", lastDistance = nil, lastGroup = nil,
 }
@@ -28,15 +27,10 @@ end
 local function filterGaze(sample, step)
     if sample and sample.valid and not inMask(sample.x, sample.y) then
         S.invalidT = 0
-        if S.cx and (sample.x - S.cx) ^ 2 + (sample.y - S.cy) ^ 2 <= Config.dwellRadius ^ 2 then
-            S.dwellT = S.dwellT + step
-        else
-            S.cx, S.cy, S.dwellT = sample.x, sample.y, 0
-        end
-        if S.dwellT >= Config.dwell then S.gx, S.gy = sample.x, sample.y end
+        S.gx, S.gy = sample.x, sample.y
     else
         S.invalidT = S.invalidT + step
-        if S.invalidT > Config.holdTime then S.gx, S.gy, S.cx = 0.5, 0.5, nil end
+        if S.invalidT > Config.holdTime then S.gx, S.gy = 0.5, 0.5 end
     end
     return S.gx, S.gy
 end
@@ -87,9 +81,11 @@ local function run(dt)
     -- Eye model, worked in dioptres (1/metres): wait `latency` before reacting, ignore changes inside the
     -- `threshold` dead zone, then ease toward the target (faster when relaxing to far).
     local tD = 1.0 / math.max(target, 0.2)
-    if S.smoothed == nil then S.curD, S.moving, S.pendT = tD, false, 0 end
+    if S.smoothed == nil then S.curD, S.moving, S.pendT, S.pendD = tD, false, 0, tD end
     local err = tD - S.curD
     if not S.moving then
+        -- The delay timer restarts whenever the target jumps, so a gaze sweeping across objects does not trigger a refocus.
+        if math.abs(tD - S.pendD) > Config.threshold then S.pendD, S.pendT = tD, 0 end
         if math.abs(err) > Config.threshold then
             S.pendT = S.pendT + step
             if S.pendT >= Config.latency then S.moving = true end
@@ -130,7 +126,7 @@ end
 
 function Pipeline.enable(on)
     Config.enabled = on
-    S.errors, S.smoothed, S.cx = 0, nil, nil
+    S.errors, S.smoothed = 0, nil
     if not on then release(); S.status = "idle" end
 end
 

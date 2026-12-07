@@ -44,8 +44,6 @@ function Menu.build()
         { "Screen centre", "Gaze" }, (Config.mode == "gaze") and 2 or 1, 2, function(i) Config.mode = (i == 2) and "gaze" or "centre"; Pipeline.state.smoothed = nil end)
     ns.addRangeFloat(root .. "/main", "Easing speed", "Higher = focus settles faster.", 1.0, 20.0, 0.5, "%.1f", Config.smoothing, 6.0,
         function(v) Config.smoothing = v end)
-    ns.addRangeFloat(root .. "/main", "Dwell time (s)", "How long you must look at one spot before focus moves.", 0.0, 0.6, 0.01, "%.2f", Config.dwell, 0.15,
-        function(v) Config.dwell = v end)
     ns.addRangeFloat(root .. "/main", "Focus delay (s)", "Time a new target must hold before the eye starts refocusing. Real eyes: about 0.3 s.", 0.0, 1.0, 0.05, "%.2f", Config.latency, 0.30,
         function(v) Config.latency = v end)
     ns.addRangeFloat(root .. "/main", "Dead zone (dioptres)", "Focus changes smaller than this are ignored. 0.1 D = 10 m vs 5 m apart is borderline. 0 = always refocus.", 0.0, 1.0, 0.01, "%.2f", Config.threshold, 0.10,
