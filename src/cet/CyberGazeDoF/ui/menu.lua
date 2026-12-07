@@ -42,17 +42,17 @@ function Menu.build()
         function(v) Pipeline.enable(v); toast(v and "on" or "off") end)
     ns.addSelectorString(root .. "/main", "Focus follows", "Screen centre, or where the tracker says you look.",
         { "Screen centre", "Gaze" }, (Config.mode == "gaze") and 2 or 1, 2, function(i) Config.mode = (i == 2) and "gaze" or "centre"; Pipeline.state.smoothed = nil end)
-    ns.addRangeFloat(root .. "/main", "Easing speed", "Higher = focus settles faster.", 1.0, 20.0, 0.5, "%.1f", Config.smoothing, 6.0,
+    ns.addRangeFloat(root .. "/main", "Easing speed", "Higher = focus settles faster.", 1.0, 20.0, 0.5, "%.1f", Config.smoothing, 3.0,
         function(v) Config.smoothing = v end)
-    ns.addRangeFloat(root .. "/main", "Focus delay (s)", "Time a new target must hold before the eye starts refocusing. Real eyes: about 0.3 s.", 0.0, 1.0, 0.05, "%.2f", Config.latency, 0.30,
+    ns.addRangeFloat(root .. "/main", "Focus delay (s)", "Time a new target must hold before the eye starts refocusing. Real eyes: about 0.3 s.", 0.0, 1.0, 0.05, "%.2f", Config.latency, 0.00,
         function(v) Config.latency = v end)
-    ns.addRangeFloat(root .. "/main", "Dead zone (dioptres)", "Focus changes smaller than this are ignored. 0.1 D = 10 m vs 5 m apart is borderline. 0 = always refocus.", 0.0, 1.0, 0.01, "%.2f", Config.threshold, 0.10,
+    ns.addRangeFloat(root .. "/main", "Dead zone (dioptres)", "Focus changes smaller than this are ignored. 0.1 D = 10 m vs 5 m apart is borderline. 0 = always refocus.", 0.0, 1.0, 0.01, "%.2f", Config.threshold, 0.20,
         function(v) Config.threshold = v end)
     ns.addRangeFloat(root .. "/main", "Far-focus speed boost", "Multiplier when focus moves to something farther. 1 = same speed both ways.", 0.5, 3.0, 0.1, "%.1f", Config.farBoost, 1.4,
         function(v) Config.farBoost = v end)
-    ns.addRangeFloat(root .. "/main", "Far blur strength (dioptres)", "How quickly things behind the focus blur, measured as eye-angle difference. Lower = gentler (distant focus barely blurs the background). 0 = no far blur.", 0.0, 1.5, 0.05, "%.2f", Config.blurDiopters, 0.35,
+    ns.addRangeFloat(root .. "/main", "Far blur strength (dioptres)", "How quickly things behind the focus blur, measured as eye-angle difference. Lower = gentler (distant focus barely blurs the background). 0 = no far blur.", 0.0, 1.5, 0.05, "%.2f", Config.blurDiopters, 0.40,
         function(v) Config.blurDiopters = v end)
-    ns.addRangeFloat(root .. "/main", "Intensity", "", 0.0, 1.0, 0.05, "%.2f", Config.intensity, 1.0,
+    ns.addRangeFloat(root .. "/main", "Intensity", "", 0.0, 1.0, 0.05, "%.2f", Config.intensity, 0.70,
         function(v) Config.intensity = v end)
     ns.addSwitch(root .. "/main", "FOV value is vertical", "Turn off if the gaze point lands off-target horizontally.", Config.fovIsVertical, true,
         function(v) Config.fovIsVertical = v end)
