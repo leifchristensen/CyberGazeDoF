@@ -38,10 +38,10 @@ function Menu.build()
     ns.addSubcategory(root .. "/manual", "Manual test")
     ns.addSubcategory(root .. "/probe", "Probes")
 
-    ns.addSwitch(root .. "/main", "Enabled", "Runs the focus pipeline.", Config.enabled, false,
+    ns.addSwitch(root .. "/main", "Enabled", "Runs the focus pipeline.", Config.enabled, true,
         function(v) Pipeline.enable(v); toast(v and "on" or "off") end)
     ns.addSelectorString(root .. "/main", "Focus follows", "Screen centre, or where the tracker says you look.",
-        { "Screen centre", "Gaze" }, 1, 1, function(i) Config.mode = (i == 2) and "gaze" or "centre"; Pipeline.state.smoothed = nil end)
+        { "Screen centre", "Gaze" }, (Config.mode == "gaze") and 2 or 1, 2, function(i) Config.mode = (i == 2) and "gaze" or "centre"; Pipeline.state.smoothed = nil end)
     ns.addRangeFloat(root .. "/main", "Easing speed", "Higher = focus settles faster.", 1.0, 20.0, 0.5, "%.1f", Config.smoothing, 6.0,
         function(v) Config.smoothing = v end)
     ns.addRangeFloat(root .. "/main", "Dwell time (s)", "How long you must look at one spot before focus moves.", 0.0, 0.6, 0.01, "%.2f", Config.dwell, 0.15,
@@ -58,14 +58,14 @@ function Menu.build()
         function(v) Config.fovIsVertical = v end)
 
     -- On = DoF stays active in that state; off = DoF switches off. Menus, pause and cutscenes always switch it off.
-    for _, c in ipairs({ { "aiming", "Aiming down sights", false }, { "driving", "Driving", false }, { "scanner", "Using the scanner", true },
-        { "combat", "In combat", false }, { "weapon", "A weapon is drawn", false } }) do
+    for _, c in ipairs({ { "aiming", "Aiming down sights", true }, { "driving", "Driving", true }, { "scanner", "Using the scanner", true },
+        { "combat", "In combat", true }, { "weapon", "A weapon is drawn", true } }) do
         ns.addSwitch(root .. "/allow", c[2], "On = DoF stays active. Off = DoF switches off.", Config.allow[c[1]], c[3],
             function(v) Config.allow[c[1]] = v end)
     end
 
     ns.addSubcategory(root .. "/vm", "Weapon and arm zone")
-    ns.addSwitch(root .. "/vm", "Weapon/arm zone", "Looking in the lower-right screen area focuses on your arm or weapon, which the world ray cannot hit.", Config.vm.enabled, true,
+    ns.addSwitch(root .. "/vm", "Weapon/arm zone", "Looking in the lower-right screen area focuses on your arm or weapon, which the world ray cannot hit.", Config.vm.enabled, false,
         function(v) Config.vm.enabled = v end)
     ns.addSwitch(root .. "/vm", "Only when a weapon is drawn", "", Config.vm.requireWeapon, true,
         function(v) Config.vm.requireWeapon = v end)

@@ -1,10 +1,10 @@
 -- All tunable settings in one table. Phase 4 will persist these and expose them in the settings menu.
 return {
-    enabled = false,          -- master switch for the focus pipeline
-    mode = "centre",          -- "centre" (screen centre) or "gaze" (tracker)
+    enabled = true,           -- master switch for the focus pipeline
+    mode = "gaze",            -- "centre" (screen centre) or "gaze" (tracker)
     -- "Allow DoF while ...": false = DoF switches off in that state, true = it stays on.
     -- Paused/menus/cutscenes always switch DoF off and are not configurable.
-    allow = { aiming = false, driving = false, scanner = true, combat = false, weapon = false },
+    allow = { aiming = true, driving = true, scanner = true, combat = true, weapon = true },
 
     focus = 5.0,              -- manual test values (metres)
     blur = 4.0,
@@ -22,7 +22,7 @@ return {
 
     -- Weapon / arm zone: first-person arms and weapon are not hit by the world ray, so gazing in this
     -- screen rectangle (normalized) focuses at a fixed near distance.
-    vm = { enabled = true, requireWeapon = true, xMin = 0.55, yMin = 0.45, distance = 0.7 },
+    vm = { enabled = false, requireWeapon = true, xMin = 0.55, yMin = 0.45, distance = 0.7 },
 
     dwell = 0.15,             -- seconds a gaze must stay put before focus follows it
     dwellRadius = 0.03,       -- normalized screen distance counted as "the same spot"
