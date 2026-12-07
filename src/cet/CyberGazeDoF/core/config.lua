@@ -20,10 +20,6 @@ return {
     threshold = 0.10,         -- dioptres of change ignored (the eye's depth-of-focus dead zone)
     farBoost = 1.4,           -- speed multiplier when focus moves farther (relaxing is usually faster than focusing near)
 
-    -- Weapon / arm zone: first-person arms and weapon are not hit by the world ray, so gazing in this
-    -- screen rectangle (normalized) focuses at a fixed near distance.
-    vm = { enabled = false, requireWeapon = true, xMin = 0.55, yMin = 0.45, distance = 0.7 },
-
     holdTime = 1.5,           -- seconds to keep the last focus when gaze is lost, then fall back to centre
     hudMask = {},             -- list of { xMin, yMin, xMax, yMax } in normalized screen coordinates to ignore
     fovIsVertical = true,     -- how GetActiveCameraFOV is interpreted; verify against a known object

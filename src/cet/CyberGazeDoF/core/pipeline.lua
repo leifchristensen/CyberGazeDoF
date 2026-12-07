@@ -70,14 +70,6 @@ local function run(dt)
     S.lastDistance, S.lastGroup = d, group
 
     local target = d or Config.maxRay
-    local vmHit = false
-    local vm = Config.vm
-    if Config.mode == "gaze" and vm.enabled and sx >= vm.xMin and sy >= vm.yMin
-        and (not vm.requireWeapon or Gating.weaponDrawn()) then
-        target, vmHit = vm.distance, true
-    end
-    S.vmHit = vmHit
-
     -- Eye model, worked in dioptres (1/metres): wait `latency` before reacting, ignore changes inside the
     -- `threshold` dead zone, then ease toward the target (faster when relaxing to far).
     local tD = 1.0 / math.max(target, 0.2)
@@ -102,8 +94,8 @@ local function run(dt)
 
     local blur = S.smoothed * Config.blurFactor + Config.blurOffset
     S.applied = dof.apply(S.smoothed, blur, Config.intensity) or S.applied
-    S.status = string.format("on: gaze %.2f,%.2f  hit %s%s  focus %.1f m%s", sx, sy, d and string.format("%.1f m", d) or "none",
-        vmHit and " (weapon zone)" or "", S.smoothed, S.moving and " moving" or "")
+    S.status = string.format("on: gaze %.2f,%.2f  hit %s  focus %.1f m%s", sx, sy, d and string.format("%.1f m", d) or "none",
+        S.smoothed, S.moving and " moving" or "")
 end
 
 -- Called every frame. Any error stops DoF control after five in a row, per the fail-safe rule.

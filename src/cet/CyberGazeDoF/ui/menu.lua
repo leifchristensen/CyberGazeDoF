@@ -62,18 +62,6 @@ function Menu.build()
             function(v) Config.allow[c[1]] = v end)
     end
 
-    ns.addSubcategory(root .. "/vm", "Weapon and arm zone")
-    ns.addSwitch(root .. "/vm", "Weapon/arm zone", "Looking in the lower-right screen area focuses on your arm or weapon, which the world ray cannot hit.", Config.vm.enabled, false,
-        function(v) Config.vm.enabled = v end)
-    ns.addSwitch(root .. "/vm", "Only when a weapon is drawn", "", Config.vm.requireWeapon, true,
-        function(v) Config.vm.requireWeapon = v end)
-    ns.addRangeFloat(root .. "/vm", "Zone left edge", "0 = left of screen, 1 = right. Zone runs to the right edge.", 0.0, 1.0, 0.01, "%.2f", Config.vm.xMin, 0.55,
-        function(v) Config.vm.xMin = v end)
-    ns.addRangeFloat(root .. "/vm", "Zone top edge", "0 = top of screen, 1 = bottom. Zone runs to the bottom edge.", 0.0, 1.0, 0.01, "%.2f", Config.vm.yMin, 0.45,
-        function(v) Config.vm.yMin = v end)
-    ns.addRangeFloat(root .. "/vm", "Arm/weapon distance (m)", "Focus distance used inside the zone.", 0.3, 2.0, 0.05, "%.2f", Config.vm.distance, 0.7,
-        function(v) Config.vm.distance = v end)
-
     backendSelector(ns, root .. "/backends", "dof", "DoF backend", "auto picks the first one that works.")
     backendSelector(ns, root .. "/backends", "gaze", "Gaze backend", "auto picks the first one that works.")
 
@@ -92,8 +80,6 @@ function Menu.build()
         function() Probes.api(); toast("probe done, see log") end)
     ns.addButton(root .. "/probe", "Gaze sample", "Logs 20 gaze readings over 4 s. Look at the screen corners.", "Run", 24,
         function() Probes.startGazeSample(); toast("sampling gaze for 4 s") end)
-    ns.addButton(root .. "/probe", "Ray scan (look at target)", "After 6 s, fires your gaze ray 3 times against many collision groups and logs the hits. Close the menu and look at your weapon or arm.", "Run", 24,
-        function() Probes.startRayScan(); toast("close the menu, look at the target for 6 s") end)
     ns.addButton(root .. "/probe", "Dump gating state", "Logs the raw result of every gating rule.", "Run", 24,
         function() Probes.gating(); toast("gating dumped, see log") end)
     Log.info("settings page built")
