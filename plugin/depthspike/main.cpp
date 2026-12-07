@@ -30,6 +30,11 @@ std::atomic<ID3D12Resource*> g_chosen{nullptr};   // the scene depth texture we 
 ID3D12Resource* g_snapRes = nullptr;             // default-heap buffer holding the snapshot of its depth plane
 D3D12_PLACED_SUBRESOURCE_FOOTPRINT g_snapFp{};
 std::atomic<bool> g_snapReady{false};
+std::atomic<float> g_reqX{0.5f}, g_reqY{0.5f};       // the screen point the script asked about (0..1, y down)
+std::atomic<unsigned long long> g_lastCall{0};       // GetTickCount64 of the last script request; no work is done when idle
+std::atomic<float> g_depthRaw{-1.0f};                // latest raw (reversed) depth at the requested point
+std::atomic<unsigned long long> g_depthTick{0};      // when g_depthRaw was produced
+inline bool Wanted() { return GetTickCount64() - g_lastCall.load() < 2000; }
 std::atomic<unsigned long long> g_armAt{0}; // capture only after this frame number
 UINT64 g_expW = 0; UINT g_expH = 0; DXGI_FORMAT g_expFmt = DXGI_FORMAT_UNKNOWN; ID3D12Resource* g_keep = nullptr; // keeps the chosen texture alive
 std::atomic<unsigned long long> g_capCount{0}, g_frame{0}, g_capFrame{0};
@@ -178,7 +183,7 @@ void STDMETHODCALLTYPE HBarrier(ID3D12GraphicsCommandList* l, UINT n, const D3D1
     // and cannot have been overwritten by other resources sharing the same memory.
     try
     {
-        if (!g_snapReady || g_frame.load() < g_armAt.load()) return;
+        if (!g_snapReady || g_frame.load() < g_armAt.load() || !Wanted()) return;
         ID3D12Resource* want = g_chosen;
         for (UINT i = 0; i < n; ++i)
         {
@@ -313,23 +318,34 @@ bool EnsureObjects(ID3D12Resource* res)
     return true;
 }
 
-const double kPts[9][2] = { {0.5,0.5},{0.25,0.5},{0.75,0.5},{0.5,0.25},{0.5,0.75},{0.66,0.78},{0.9,0.9},{0.1,0.1},{0.6,0.9} };
-const char* kPtNames[9] = { "centre","left","right","up","down","weapon(.66,.78)","corner(.9,.9)","topleft","arm(.6,.9)" };
+const int kTaps = 5;
+const int kTapRadius = 6; // pixels; a small cross around the requested point, the median is returned
+void TapPixel(int i, UINT& x, UINT& y)
+{
+    static const int dx[kTaps] = { 0, -kTapRadius, kTapRadius, 0, 0 };
+    static const int dy[kTaps] = { 0, 0, 0, -kTapRadius, kTapRadius };
+    float fx = std::min(1.0f, std::max(0.0f, g_reqX.load())), fy = std::min(1.0f, std::max(0.0f, g_reqY.load()));
+    int px = (int)(fx * (g_rb.w - 1)) + dx[i], py = (int)(fy * (g_rb.h - 1)) + dy[i];
+    x = (UINT)std::min<int>((int)g_rb.w - 1, std::max(0, px));
+    y = (UINT)std::min<int>((int)g_rb.h - 1, std::max(0, py));
+}
 
 void ReadResult(unsigned long long capAge)
 {
-    D3D12_RANGE rr{ 0, 9 * 4 };
+    D3D12_RANGE rr{ 0, kTaps * 4 };
     float* p = nullptr;
     if (FAILED(g_rb.buf->Map(0, &rr, (void**)&p)) || !p) { Kill("Map failed"); return; }
     ++g_rb.reads;
+    float v[kTaps]; for (int i = 0; i < kTaps; ++i) v[i] = p[i];
+    std::sort(v, v + kTaps);
+    g_depthRaw = v[kTaps / 2];
+    g_depthTick = GetTickCount64();
     ULONGLONG now = GetTickCount64();
     if (now - g_rb.lastLog >= 1000)
     {
         g_rb.lastLog = now;
-        char line[900]; int n = 0;
-        for (int i = 0; i < 9; ++i) n += snprintf(line + n, sizeof(line) - n, "%s=%.6f ", kPtNames[i], p[i]);
-        Log("depth raw %s [res %p %ux%u state=0x%x captures=%llu snapshot-age=%llu frames reads=%llu]", line,
-            (void*)g_rb.lastChosen, g_rb.w, g_rb.h, (unsigned)g_rb.stateUsed, (unsigned long long)g_capCount, capAge, g_rb.reads);
+        Log("depth at (%.3f,%.3f): taps %.6f %.6f %.6f %.6f %.6f -> median %.6f [captures=%llu snapshot-age=%llu frames reads=%llu]",
+            g_reqX.load(), g_reqY.load(), p[0], p[1], p[2], p[3], p[4], v[kTaps / 2], (unsigned long long)g_capCount, capAge, g_rb.reads);
     }
     D3D12_RANGE wr{ 0, 0 };
     g_rb.buf->Unmap(0, &wr);
@@ -354,7 +370,7 @@ void OnPresent()
             else if (r.frame - r.pendingSince > 300) { Kill("copy never completed (300 frames)"); return; }
             else return;
         }
-        if (r.frame % kEveryNFrames != 0) return;
+        if (r.frame % kEveryNFrames != 0 || !Wanted()) return;
         ID3D12CommandQueue* q = PickQueue();
         ID3D12Resource* res = PickDepth();
         if (!q || !res) return;
@@ -373,9 +389,9 @@ void OnPresent()
         b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST; b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
         r.list->ResourceBarrier(1, &b);
         const UINT pitch = g_snapFp.Footprint.RowPitch;
-        for (int i = 0; i < 9; ++i)
+        for (int i = 0; i < kTaps; ++i)
         {
-            UINT x = (UINT)(kPts[i][0] * (r.w - 1)), y = (UINT)(kPts[i][1] * (r.h - 1));
+            UINT x, y; TapPixel(i, x, y);
             r.list->CopyBufferRegion(r.buf, (UINT64)i * 4, g_snapRes, (UINT64)y * pitch + (UINT64)x * r.texelBytes, 4);
         }
         std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
@@ -504,6 +520,46 @@ void Summary()
     }
 }
 
+// ---- Script-facing native: Game.CyberGazeDepthRaw(x, y) -> Float --------------------------------------------------
+// Returns the raw reversed-Z depth (0 = infinitely far, larger = nearer) at a screen point (0..1, y down), or -1 when
+// no fresh value exists yet. The first calls only wake the readback up; values arrive a few frames later.
+void DepthRawNative(RED4ext::IScriptable*, RED4ext::CStackFrame* f, float* out, int64_t)
+{
+    float x = 0.5f, y = 0.5f;
+    RED4ext::GetParameter(f, &x);
+    RED4ext::GetParameter(f, &y);
+    f->code++;
+    g_reqX = x; g_reqY = y;
+    g_lastCall = GetTickCount64();
+    float r = -1.0f;
+    if (!g_rb.dead && GetTickCount64() - g_depthTick.load() < 500) r = g_depthRaw.load();
+    if (out) *out = r;
+}
+
+bool g_nativeRegistered = false;
+bool OnState(RED4ext::CGameApplication*)
+{
+    if (g_nativeRegistered) return true;
+    try
+    {
+        auto rtti = RED4ext::CRTTISystem::Get();
+        if (!rtti) { Log("RTTI not ready, will retry"); return true; }
+        auto fn = RED4ext::CGlobalFunction::Create("CyberGazeDepthRaw", "CyberGazeDepthRaw", &DepthRawNative);
+        fn->flags = { .isNative = true, .isStatic = true };
+        fn->AddParam("Float", "x");
+        fn->AddParam("Float", "y");
+        fn->SetReturnType("Float");
+        rtti->RegisterFunction(fn);
+        g_nativeRegistered = true;
+        Log("registered native CyberGazeDepthRaw(Float, Float) -> Float");
+    }
+    catch (...) { Log("native registration threw"); }
+    return true;
+}
+bool OnStateNoop(RED4ext::CGameApplication*) { return true; }
+RED4ext::v1::GameState g_stateInit{ OnState, OnStateNoop, OnStateNoop };
+RED4ext::v1::GameState g_stateRun{ OnState, OnStateNoop, OnStateNoop };
+
 void OpenLog()
 {
     HMODULE self = nullptr;
@@ -516,13 +572,18 @@ void OpenLog()
 }
 } // namespace
 
-RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle, RED4ext::v1::EMainReason aReason, const RED4ext::v1::Sdk*)
+RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4ext::v1::EMainReason aReason, const RED4ext::v1::Sdk* aSdk)
 {
     if (aReason == RED4ext::v1::EMainReason::Load)
     {
         OpenLog();
-        Log("CyberGazeDoF depth spike 2d loaded");
+        Log("CyberGazeDoF depth reader 3 loaded");
         InstallHooks();
+        if (aSdk && aSdk->gameStates)
+        {
+            aSdk->gameStates->Add(aHandle, RED4ext::EGameStateType::Initialization, &g_stateInit);
+            aSdk->gameStates->Add(aHandle, RED4ext::EGameStateType::Running, &g_stateRun);
+        }
         g_run = true;
         g_thread = std::thread(Summary);
     }
@@ -543,7 +604,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"CyberGazeDoF.DepthSpike";
     aInfo->author = L"CyberGazeDoF";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 5, 0);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 6, 0);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }

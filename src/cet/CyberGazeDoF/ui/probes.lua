@@ -20,6 +20,14 @@ function Probes.api()
         local d, g = Raycast.distance(p, f, 150)
         return d and string.format("%.2f m", d) or "no hit", g
     end)
+    Log.try("depth buffer (centre)", function()
+        local Depth = require("game/depth")
+        if not Depth.available() then return "plugin native not found" end
+        local p, f = Camera.basis()
+        local d = Raycast.distance(p, f, 150)
+        Depth.raw(0.5, 0.5) -- wakes the readback; the value arrives a few frames later
+        return string.format("raw %s, ray %s, learned near %.5f (%d samples)", tostring(Depth.lastRaw), d and string.format("%.2f m", d) or "none", Depth.near, Depth.samples)
+    end)
     Log.try("graphics DoF option", function()
         return Game.GetSettingsSystem():GetVar("/graphics/basic", "DepthOfField"):GetValue()
     end)

@@ -6,6 +6,7 @@ local Registry = require("core/registry")
 local Camera = require("game/camera")
 local Raycast = require("game/raycast")
 local Gating = require("game/gating")
+local Depth = require("game/depth")
 
 local Pipeline = {}
 local S = {
@@ -70,6 +71,17 @@ local function run(dt)
     S.lastDistance, S.lastGroup = d, group
 
     local target = d or Config.maxRay
+    -- Depth buffer: sees the first-person arm and weapon, which the raycast cannot hit.
+    local kind
+    if Config.depthMode ~= "off" and Depth.available() then
+        local raw = Depth.raw(sx, sy)
+        if raw ~= nil then
+            Depth.learn(raw, d)
+            local k, m = Depth.classify(raw)
+            if k == "viewmodel" or (Config.depthMode == "all" and k ~= nil) then target, kind = m, k end
+        end
+    end
+    S.depthKind = kind
     -- Eye model, worked in dioptres (1/metres): wait `latency` before reacting, ignore changes inside the
     -- `threshold` dead zone, then ease toward the target (faster when relaxing to far).
     local tD = 1.0 / math.max(target, 0.2)
@@ -99,8 +111,8 @@ local function run(dt)
     if Config.blurDiopters > 0 and fD > Config.blurDiopters then blur = 1.0 / (fD - Config.blurDiopters) end
     blur = math.min(Config.blurMax, math.max(blur, S.smoothed + Config.blurOffset))
     S.applied = dof.apply(S.smoothed, blur, Config.intensity) or S.applied
-    S.status = string.format("on: gaze %.2f,%.2f  hit %s  focus %.1f m%s", sx, sy, d and string.format("%.1f m", d) or "none",
-        S.smoothed, S.moving and " moving" or "")
+    S.status = string.format("on: gaze %.2f,%.2f  hit %s  focus %.1f m%s%s", sx, sy, d and string.format("%.1f m", d) or "none",
+        S.smoothed, S.moving and " moving" or "", kind and (" [depth:" .. kind .. "]") or "")
 end
 
 -- Called every frame. Any error stops DoF control after five in a row, per the fail-safe rule.

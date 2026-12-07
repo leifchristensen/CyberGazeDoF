@@ -42,6 +42,9 @@ function Menu.build()
         function(v) Pipeline.enable(v); toast(v and "on" or "off") end)
     ns.addSelectorString(root .. "/main", "Focus follows", "Screen centre, or where the tracker says you look.",
         { "Screen centre", "Gaze" }, (Config.mode == "gaze") and 2 or 1, 2, function(i) Config.mode = (i == 2) and "gaze" or "centre"; Pipeline.state.smoothed = nil end)
+     ns.addSelectorString(root .. "/main", "Depth buffer focus", "Needs the depth plugin. Arm and weapon: depth is used only when you look at the first-person arm or weapon (the raycast cannot see them). Everything: depth replaces the raycast whenever available.",
+        { "Off", "Arm and weapon", "Everything" }, (Config.depthMode == "all") and 3 or (Config.depthMode == "off") and 1 or 2, 2,
+        function(i) Config.depthMode = (i == 3) and "all" or (i == 1) and "off" or "viewmodel"; Pipeline.state.smoothed = nil end)
     ns.addRangeFloat(root .. "/main", "Easing speed", "Higher = focus settles faster.", 1.0, 20.0, 0.5, "%.1f", Config.smoothing, 3.0,
         function(v) Config.smoothing = v end)
     ns.addRangeFloat(root .. "/main", "Focus delay (s)", "Time a new target must hold before the eye starts refocusing. Real eyes: about 0.3 s.", 0.0, 1.0, 0.05, "%.2f", Config.latency, 0.00,
