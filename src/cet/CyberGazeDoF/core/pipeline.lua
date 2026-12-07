@@ -92,7 +92,12 @@ local function run(dt)
     end
     S.smoothed = math.min(Config.maxRay, 1.0 / math.max(S.curD, 1e-4))
 
-    local blur = S.smoothed * Config.blurFactor + Config.blurOffset
+    -- Blur depends on the difference in eye vergence (dioptres, 1/m), not on a ratio of distances: focusing at 20 m barely
+    -- changes the angle between the eyes versus 200 m, so little blur; focusing at 1 m makes small depth steps blur a lot.
+    local fD = 1.0 / math.max(S.smoothed, 0.2)
+    local blur = Config.blurMax
+    if Config.blurDiopters > 0 and fD > Config.blurDiopters then blur = 1.0 / (fD - Config.blurDiopters) end
+    blur = math.min(Config.blurMax, math.max(blur, S.smoothed + Config.blurOffset))
     S.applied = dof.apply(S.smoothed, blur, Config.intensity) or S.applied
     S.status = string.format("on: gaze %.2f,%.2f  hit %s  focus %.1f m%s", sx, sy, d and string.format("%.1f m", d) or "none",
         S.smoothed, S.moving and " moving" or "")

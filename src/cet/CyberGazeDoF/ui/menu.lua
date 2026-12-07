@@ -50,6 +50,8 @@ function Menu.build()
         function(v) Config.threshold = v end)
     ns.addRangeFloat(root .. "/main", "Far-focus speed boost", "Multiplier when focus moves to something farther. 1 = same speed both ways.", 0.5, 3.0, 0.1, "%.1f", Config.farBoost, 1.4,
         function(v) Config.farBoost = v end)
+    ns.addRangeFloat(root .. "/main", "Far blur strength (dioptres)", "How quickly things behind the focus blur, measured as eye-angle difference. Lower = gentler (distant focus barely blurs the background). 0 = no far blur.", 0.0, 1.5, 0.05, "%.2f", Config.blurDiopters, 0.35,
+        function(v) Config.blurDiopters = v end)
     ns.addRangeFloat(root .. "/main", "Intensity", "", 0.0, 1.0, 0.05, "%.2f", Config.intensity, 1.0,
         function(v) Config.intensity = v end)
     ns.addSwitch(root .. "/main", "FOV value is vertical", "Turn off if the gaze point lands off-target horizontally.", Config.fovIsVertical, true,

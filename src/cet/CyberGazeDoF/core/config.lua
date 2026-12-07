@@ -10,8 +10,9 @@ return {
     blur = 4.0,
     intensity = 1.0,
 
-    blurFactor = 1.6,         -- far blur distance = focus * blurFactor + blurOffset
-    blurOffset = 1.0,
+    blurDiopters = 0.35,      -- full blur once an object is this many dioptres (1/m) farther than the focus; 0 = never blur far
+    blurOffset = 1.0,         -- far blur distance is never closer than focus + this (m)
+    blurMax = 300.0,
     maxRay = 150.0,           -- metres; also the focus used when the ray hits nothing
     smoothing = 6.0,          -- focus easing speed (higher = faster); applied in diopters (1/metres)
 
