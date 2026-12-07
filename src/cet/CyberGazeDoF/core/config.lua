@@ -6,8 +6,7 @@ return {
     -- Paused/menus/cutscenes always switch DoF off and are not configurable.
     allow = { aiming = true, driving = true, scanner = true, combat = true, weapon = true },
 
-    -- Depth-buffer focus (needs the CyberGazeDoF depth plugin): "off", "viewmodel" (only arm/weapon use depth) or "all".
-    depthMode = "viewmodel",
+    -- Depth-buffer focus (used whenever the CyberGazeDoF depth plugin is installed; otherwise the raycast is used).
     depthNear = 0.0146,       -- reversed-Z constant: raw depth = near / distance; refined at run time against the raycast
     viewModelMax = 0.30,      -- depth nearer than this (m) is the first-person arm/weapon
     viewModelFocus = 0.60,    -- focus distance (m) used while looking at the arm/weapon

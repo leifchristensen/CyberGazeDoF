@@ -73,12 +73,12 @@ local function run(dt)
     local target = d or Config.maxRay
     -- Depth buffer: sees the first-person arm and weapon, which the raycast cannot hit.
     local kind
-    if Config.depthMode ~= "off" and Depth.available() then
+    if Depth.available() then
         local raw = Depth.raw(sx, sy)
         if raw ~= nil then
             Depth.learn(raw, d)
             local k, m = Depth.classify(raw)
-            if k == "viewmodel" or (Config.depthMode == "all" and k ~= nil) then target, kind = m, k end
+            if k ~= nil then target, kind = m, k end
         end
     end
     S.depthKind = kind
