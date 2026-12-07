@@ -1,9 +1,9 @@
 -- Diagnostic probes run from the settings menu. Results go to the log.
-local Log = require("core.log")
-local Registry = require("core.registry")
-local Camera = require("game.camera")
-local Raycast = require("game.raycast")
-local Gating = require("game.gating")
+local Log = require("core/log")
+local Registry = require("core/registry")
+local Camera = require("game/camera")
+local Raycast = require("game/raycast")
+local Gating = require("game/gating")
 
 local Probes = { gazeLeft = 0, gazeT = 0 }
 

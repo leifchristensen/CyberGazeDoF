@@ -1,6 +1,6 @@
 -- Logging: writes CyberGazeDoF.log in the mod folder and keeps recent lines for the on-screen debug window.
 -- Levels: 1 error, 2 warn, 3 info, 4 debug. Raise Log.level to 4 for detail.
-local Log = { level = 3, lines = {}, file = "CyberGazeDoF.log" }
+local Log = { level = 3, lines = {}, file = "CyberGazeDoF_mod.log" }
 local NAMES = { "ERROR", "WARN", "INFO", "DEBUG" }
 
 function Log.write(level, msg)

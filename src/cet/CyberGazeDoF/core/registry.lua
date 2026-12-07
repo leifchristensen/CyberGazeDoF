@@ -13,7 +13,7 @@
 --   apply(focusMetres, blurMetres, intensity) -> boolean    true when the engine took the values
 --   release()                                    hand control of DoF back to the game
 --   shutdown() (optional)
-local Log = require("core.log")
+local Log = require("core/log")
 
 local Registry = { kinds = { gaze = { order = {}, byId = {}, active = nil }, dof = { order = {}, byId = {}, active = nil } } }
 

@@ -1,9 +1,9 @@
 -- Settings page (Native Settings UI; Unified Mod Settings lists it too).
-local Config = require("core.config")
-local Log = require("core.log")
-local Registry = require("core.registry")
-local Pipeline = require("core.pipeline")
-local Probes = require("ui.probes")
+local Config = require("core/config")
+local Log = require("core/log")
+local Registry = require("core/registry")
+local Pipeline = require("core/pipeline")
+local Probes = require("ui/probes")
 
 local Menu = {}
 

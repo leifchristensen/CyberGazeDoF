@@ -1,5 +1,5 @@
 -- Camera pose and screen-point-to-ray maths. Plain Lua tables {x,y,z} are used for maths; Vector4 only at the game boundary.
-local Config = require("core.config")
+local Config = require("core/config")
 local Camera = { posSource = "?" }
 
 local function cross(a, b)

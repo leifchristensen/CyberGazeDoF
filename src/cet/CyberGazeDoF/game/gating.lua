@@ -1,8 +1,8 @@
 -- State gating: says when DoF must be off. Modelled on CyberEye2077's checks (gameplay, vehicle, scanner).
 -- Each check runs under its own pcall; a check that errors is logged once and treated as "not blocking",
 -- so one wrong game call cannot lock DoF off. "Dump gating state" in the menu shows every raw value.
-local Config = require("core.config")
-local Log = require("core.log")
+local Config = require("core/config")
+local Log = require("core/log")
 local Gating = {}
 local warned = {}
 

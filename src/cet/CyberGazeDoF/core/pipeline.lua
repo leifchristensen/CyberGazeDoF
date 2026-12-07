@@ -1,11 +1,11 @@
 -- The per-frame chain: gating -> gaze -> fixation filter -> ray -> distance -> smoothing -> DoF backend.
 -- It talks only to the registry's active backends, so swapping a backend never touches this file.
-local Config = require("core.config")
-local Log = require("core.log")
-local Registry = require("core.registry")
-local Camera = require("game.camera")
-local Raycast = require("game.raycast")
-local Gating = require("game.gating")
+local Config = require("core/config")
+local Log = require("core/log")
+local Registry = require("core/registry")
+local Camera = require("game/camera")
+local Raycast = require("game/raycast")
+local Gating = require("game/gating")
 
 local Pipeline = {}
 local S = {
