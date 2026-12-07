@@ -46,7 +46,7 @@ function Menu.build()
         function(v) Config.smoothing = v end)
     ns.addRangeFloat(root .. "/main", "Focus delay (s)", "Time a new target must hold before the eye starts refocusing. Real eyes: about 0.3 s.", 0.0, 1.0, 0.05, "%.2f", Config.latency, 0.00,
         function(v) Config.latency = v end)
-    ns.addRangeFloat(root .. "/main", "Dead zone (dioptres)", "Focus changes smaller than this are ignored. 0.1 D = 10 m vs 5 m apart is borderline. 0 = always refocus.", 0.0, 1.0, 0.01, "%.2f", Config.threshold, 0.20,
+    ns.addRangeFloat(root .. "/main", "Dead zone (dioptres)", "Focus changes smaller than this are ignored. Measured as change in eye angle (1 divided by distance in metres), not metres, so near changes count a lot and far ones barely. Arm 0.1 m to weapon tip 0.7 m = 8.6, refocuses. 500.1 m to 500.7 m = 0.000002, ignored. At 0.20: 2.5 m vs 5 m is borderline; 5 m vs far away is borderline. 0 = always refocus.", 0.0, 1.0, 0.01, "%.2f", Config.threshold, 0.20,
         function(v) Config.threshold = v end)
     ns.addRangeFloat(root .. "/main", "Far-focus speed boost", "Multiplier when focus moves to something farther. 1 = same speed both ways.", 0.5, 3.0, 0.1, "%.1f", Config.farBoost, 1.4,
         function(v) Config.farBoost = v end)
