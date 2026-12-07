@@ -92,6 +92,8 @@ function Menu.build()
         function() Probes.api(); toast("probe done, see log") end)
     ns.addButton(root .. "/probe", "Gaze sample", "Logs 20 gaze readings over 4 s. Look at the screen corners.", "Run", 24,
         function() Probes.startGazeSample(); toast("sampling gaze for 4 s") end)
+    ns.addButton(root .. "/probe", "Ray scan (look at target)", "After 6 s, fires your gaze ray 3 times against many collision groups and logs the hits. Close the menu and look at your weapon or arm.", "Run", 24,
+        function() Probes.startRayScan(); toast("close the menu, look at the target for 6 s") end)
     ns.addButton(root .. "/probe", "Dump gating state", "Logs the raw result of every gating rule.", "Run", 24,
         function() Probes.gating(); toast("gating dumped, see log") end)
     Log.info("settings page built")
