@@ -26,6 +26,11 @@ struct Info
 };
 
 std::mutex g_lock;
+std::atomic<ID3D12Resource*> g_chosen{nullptr};   // the scene depth texture we snapshot
+ID3D12Resource* g_snapRes = nullptr;             // default-heap buffer holding the snapshot of its depth plane
+D3D12_PLACED_SUBRESOURCE_FOOTPRINT g_snapFp{};
+std::atomic<bool> g_snapReady{false};
+std::atomic<unsigned long long> g_capCount{0}, g_frame{0}, g_capFrame{0};
 FILE* g_log = nullptr;
 std::unordered_map<ID3D12Resource*, Info> g_info;
 std::unordered_map<SIZE_T, ID3D12Resource*> g_dsv; // DSV descriptor handle -> resource
@@ -166,6 +171,33 @@ void STDMETHODCALLTYPE HBarrier(ID3D12GraphicsCommandList* l, UINT n, const D3D1
     }
     catch (...) {}
     oBarrier(l, n, b);
+    // Snapshot: right after the scene depth texture leaves DEPTH_WRITE (the depth pass is finished), copy its depth plane
+    // into our private buffer from inside the command list the game is recording, so the data is the final scene depth
+    // and cannot have been overwritten by other resources sharing the same memory.
+    try
+    {
+        if (!g_snapReady) return;
+        ID3D12Resource* want = g_chosen;
+        for (UINT i = 0; i < n; ++i)
+        {
+            const D3D12_RESOURCE_BARRIER& x = b[i];
+            if (x.Type != D3D12_RESOURCE_BARRIER_TYPE_TRANSITION || x.Transition.pResource != want) continue;
+            if (x.Flags & D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY) continue;
+            if (!(x.Transition.StateBefore & D3D12_RESOURCE_STATE_DEPTH_WRITE) || (x.Transition.StateAfter & D3D12_RESOURCE_STATE_DEPTH_WRITE)) continue;
+            if (l->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT) continue;
+            D3D12_RESOURCE_BARRIER t{}; t.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            t.Transition.pResource = want; t.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            t.Transition.StateBefore = x.Transition.StateAfter; t.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+            oBarrier(l, 1, &t);
+            D3D12_TEXTURE_COPY_LOCATION dst{}; dst.pResource = g_snapRes; dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; dst.PlacedFootprint = g_snapFp;
+            D3D12_TEXTURE_COPY_LOCATION src{}; src.pResource = want; src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; src.SubresourceIndex = 0;
+            l->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+            std::swap(t.Transition.StateBefore, t.Transition.StateAfter);
+            oBarrier(l, 1, &t);
+            ++g_capCount; g_capFrame = g_frame.load();
+        }
+    }
+    catch (...) {}
 }
 
 bool Hook(const char* name, void* target, void* detour, void** orig);
@@ -183,7 +215,7 @@ struct Rb
     ID3D12Fence* fence = nullptr;
     UINT64 fenceVal = 0;
     ID3D12Resource* buf = nullptr; UINT64 bufSize = 0;
-    ID3D12Resource* src = nullptr; // referenced while a copy is pending
+    UINT64 snapSize = 0;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
     UINT texelBytes = 4; UINT w = 0, h = 0; D3D12_RESOURCE_STATES stateUsed = D3D12_RESOURCE_STATE_COMMON;
     unsigned long long frame = 0, pendingSince = 0, lastLog = 0, reads = 0;
@@ -230,42 +262,58 @@ bool EnsureObjects(ID3D12Resource* res)
         if (FAILED(g_rb.dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, g_rb.alloc, nullptr, __uuidof(ID3D12GraphicsCommandList), (void**)&g_rb.list))) return false;
         g_rb.list->Close();
         if (FAILED(g_rb.dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof(ID3D12Fence), (void**)&g_rb.fence))) return false;
+        // Small readback buffer for the sample points.
+        D3D12_HEAP_PROPERTIES hp{}; hp.Type = D3D12_HEAP_TYPE_READBACK;
+        D3D12_RESOURCE_DESC bd{}; bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; bd.Width = 4096; bd.Height = 1; bd.DepthOrArraySize = 1;
+        bd.MipLevels = 1; bd.SampleDesc.Count = 1; bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (FAILED(g_rb.dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, __uuidof(ID3D12Resource), (void**)&g_rb.buf))) return false;
+        g_rb.bufSize = 4096;
     }
     D3D12_RESOURCE_DESC d = res->GetDesc();
     UINT rows = 0; UINT64 rowSize = 0, total = 0;
-    g_rb.dev->GetCopyableFootprints(&d, 0, 1, 0, &g_rb.fp, &rows, &rowSize, &total);
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+    g_rb.dev->GetCopyableFootprints(&d, 0, 1, 0, &fp, &rows, &rowSize, &total);
     g_rb.w = (UINT)d.Width; g_rb.h = d.Height;
     g_rb.texelBytes = g_rb.w ? (UINT)(rowSize / g_rb.w) : 4;
-    if (total > g_rb.bufSize)
+    if (total > g_rb.snapSize || res != g_rb.lastChosen)
     {
-        if (g_rb.buf) { g_rb.buf->Release(); g_rb.buf = nullptr; }
-        D3D12_HEAP_PROPERTIES hp{}; hp.Type = D3D12_HEAP_TYPE_READBACK;
-        D3D12_RESOURCE_DESC bd{}; bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; bd.Width = total; bd.Height = 1; bd.DepthOrArraySize = 1;
-        bd.MipLevels = 1; bd.SampleDesc.Count = 1; bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-        if (FAILED(g_rb.dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, __uuidof(ID3D12Resource), (void**)&g_rb.buf))) return false;
-        g_rb.bufSize = total;
+        // A private copy of the depth plane in a default-heap buffer (not aliased with anything else). The game's own
+        // command list fills it at the moment the depth pass ends; see HBarrier.
+        g_snapReady = false;
+        if (total > g_rb.snapSize)
+        {
+            if (g_snapRes) { g_snapRes->Release(); g_snapRes = nullptr; }
+            D3D12_HEAP_PROPERTIES hp{}; hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC bd{}; bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; bd.Width = total; bd.Height = 1; bd.DepthOrArraySize = 1;
+            bd.MipLevels = 1; bd.SampleDesc.Count = 1; bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            if (FAILED(g_rb.dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, __uuidof(ID3D12Resource), (void**)&g_snapRes))) return false;
+            g_rb.snapSize = total;
+        }
+        g_snapFp = fp;
+        g_chosen = res;
+        g_snapReady = true;
+        Log("snapshot target set: %p %ux%u footprint pitch=%u texel=%uB", (void*)res, g_rb.w, g_rb.h, fp.Footprint.RowPitch, g_rb.texelBytes);
     }
     return true;
 }
 
-void ReadResult()
+const double kPts[9][2] = { {0.5,0.5},{0.25,0.5},{0.75,0.5},{0.5,0.25},{0.5,0.75},{0.66,0.78},{0.9,0.9},{0.1,0.1},{0.6,0.9} };
+const char* kPtNames[9] = { "centre","left","right","up","down","weapon(.66,.78)","corner(.9,.9)","topleft","arm(.6,.9)" };
+
+void ReadResult(unsigned long long capAge)
 {
-    D3D12_RANGE rr{ 0, (SIZE_T)g_rb.bufSize };
-    unsigned char* p = nullptr;
+    D3D12_RANGE rr{ 0, 9 * 4 };
+    float* p = nullptr;
     if (FAILED(g_rb.buf->Map(0, &rr, (void**)&p)) || !p) { Kill("Map failed"); return; }
-    const UINT pitch = g_rb.fp.Footprint.RowPitch;
-    auto at = [&](double fx, double fy) {
-        UINT x = (UINT)(fx * (g_rb.w - 1)), y = (UINT)(fy * (g_rb.h - 1));
-        return *reinterpret_cast<const float*>(p + (size_t)y * pitch + (size_t)x * g_rb.texelBytes);
-    };
     ++g_rb.reads;
     ULONGLONG now = GetTickCount64();
     if (now - g_rb.lastLog >= 1000)
     {
         g_rb.lastLog = now;
-        Log("depth raw  centre=%.6f left=%.6f right=%.6f up=%.6f down=%.6f weaponZone(.66,.78)=%.6f corner(.9,.9)=%.6f  [res %p %ux%u texel=%uB state=0x%x reads=%llu]",
-            at(0.5, 0.5), at(0.25, 0.5), at(0.75, 0.5), at(0.5, 0.25), at(0.5, 0.75), at(0.66, 0.78), at(0.9, 0.9),
-            (void*)g_rb.lastChosen, g_rb.w, g_rb.h, g_rb.texelBytes, (unsigned)g_rb.stateUsed, g_rb.reads);
+        char line[900]; int n = 0;
+        for (int i = 0; i < 9; ++i) n += snprintf(line + n, sizeof(line) - n, "%s=%.6f ", kPtNames[i], p[i]);
+        Log("depth raw %s [res %p %ux%u state=0x%x captures=%llu snapshot-age=%llu frames reads=%llu]", line,
+            (void*)g_rb.lastChosen, g_rb.w, g_rb.h, (unsigned)g_rb.stateUsed, (unsigned long long)g_capCount, capAge, g_rb.reads);
     }
     D3D12_RANGE wr{ 0, 0 };
     g_rb.buf->Unmap(0, &wr);
@@ -276,6 +324,7 @@ void OnPresent()
     Rb& r = g_rb;
     if (r.dead) return;
     ++r.frame;
+    g_frame = r.frame;
     try
     {
         if (r.dev && r.dev->GetDeviceRemovedReason() != S_OK) { Kill("device removed"); return; }
@@ -284,8 +333,7 @@ void OnPresent()
             if (r.fence->GetCompletedValue() >= r.fenceVal)
             {
                 r.pending = false;
-                ReadResult();
-                if (r.src) { r.src->Release(); r.src = nullptr; }
+                ReadResult(r.frame - r.pendingSince);
             }
             else if (r.frame - r.pendingSince > 300) { Kill("copy never completed (300 frames)"); return; }
             else return;
@@ -294,27 +342,34 @@ void OnPresent()
         ID3D12CommandQueue* q = PickQueue();
         ID3D12Resource* res = PickDepth();
         if (!q || !res) return;
-        r.lastChosen = res;
-        D3D12_RESOURCE_STATES st; bool known;
-        { std::lock_guard<std::mutex> g(g_lock); Info& i = g_info[res]; st = i.state; known = i.hasState; }
-        if (!known) return; // never saw a barrier for it; do not guess
+        if (!r.dev || res != r.lastChosen)
+        {
+            std::lock_guard<std::mutex> g(g_lock);
+            if (!g_info[res].hasState) return;
+        }
         if (!EnsureObjects(res)) { Kill("could not create readback objects"); return; }
+        r.lastChosen = res;
+        if (g_capCount == 0) return; // nothing captured yet
+        { std::lock_guard<std::mutex> g(g_lock); r.stateUsed = g_info[res].state; }
         if (FAILED(r.alloc->Reset()) || FAILED(r.list->Reset(r.alloc, nullptr))) { Kill("list reset failed"); return; }
-        const bool needBarrier = !(st & D3D12_RESOURCE_STATE_COPY_SOURCE);
         D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        b.Transition.pResource = res; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        b.Transition.StateBefore = st; b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
-        if (needBarrier) r.list->ResourceBarrier(1, &b);
-        D3D12_TEXTURE_COPY_LOCATION dst{}; dst.pResource = r.buf; dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; dst.PlacedFootprint = r.fp;
-        D3D12_TEXTURE_COPY_LOCATION src{}; src.pResource = res; src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; src.SubresourceIndex = 0;
-        r.list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
-        if (needBarrier) { std::swap(b.Transition.StateBefore, b.Transition.StateAfter); r.list->ResourceBarrier(1, &b); }
+        b.Transition.pResource = g_snapRes; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST; b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        r.list->ResourceBarrier(1, &b);
+        const UINT pitch = g_snapFp.Footprint.RowPitch;
+        for (int i = 0; i < 9; ++i)
+        {
+            UINT x = (UINT)(kPts[i][0] * (r.w - 1)), y = (UINT)(kPts[i][1] * (r.h - 1));
+            r.list->CopyBufferRegion(r.buf, (UINT64)i * 4, g_snapRes, (UINT64)y * pitch + (UINT64)x * r.texelBytes, 4);
+        }
+        std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        r.list->ResourceBarrier(1, &b);
         if (FAILED(r.list->Close())) { Kill("list close failed"); return; }
         ID3D12CommandList* lists[] = { r.list };
         q->ExecuteCommandLists(1, lists);
         ++r.fenceVal;
         if (FAILED(q->Signal(r.fence, r.fenceVal))) { Kill("signal failed"); return; }
-        res->AddRef(); r.src = res; r.stateUsed = st; r.pending = true; r.pendingSince = r.frame;
+        r.pending = true; r.pendingSince = r.frame;
     }
     catch (...) { Kill("exception"); }
 }
@@ -450,7 +505,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle, RED4ext::v1::
     if (aReason == RED4ext::v1::EMainReason::Load)
     {
         OpenLog();
-        Log("CyberGazeDoF depth spike 2b loaded");
+        Log("CyberGazeDoF depth spike 2c loaded");
         InstallHooks();
         g_run = true;
         g_thread = std::thread(Summary);
@@ -472,7 +527,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"CyberGazeDoF.DepthSpike";
     aInfo->author = L"CyberGazeDoF";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 3, 0);
+    aInfo->version = RED4EXT_V1_SEMVER(0, 4, 0);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_INDEPENDENT;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
