@@ -79,6 +79,14 @@ function Gating.blockReason()
     return blockedBy
 end
 
+-- True when the player has a weapon in hand (used by the weapon/arm focus zone).
+function Gating.weaponDrawn()
+    local player = Game.GetPlayer()
+    if player == nil then return false end
+    local ok, v = pcall(CHECKS[6][2], player)
+    return ok and v == true
+end
+
 -- Raw result of every check, ignoring the allow settings. For verifying the checks in game.
 function Gating.dump()
     local player = Game.GetPlayer()

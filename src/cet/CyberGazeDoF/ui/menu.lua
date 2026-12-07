@@ -46,6 +46,12 @@ function Menu.build()
         function(v) Config.smoothing = v end)
     ns.addRangeFloat(root .. "/main", "Dwell time (s)", "How long you must look at one spot before focus moves.", 0.0, 0.6, 0.01, "%.2f", Config.dwell, 0.15,
         function(v) Config.dwell = v end)
+    ns.addRangeFloat(root .. "/main", "Focus delay (s)", "Time a new target must hold before the eye starts refocusing. Real eyes: about 0.3 s.", 0.0, 1.0, 0.05, "%.2f", Config.latency, 0.30,
+        function(v) Config.latency = v end)
+    ns.addRangeFloat(root .. "/main", "Dead zone (dioptres)", "Focus changes smaller than this are ignored. 0.1 D = 10 m vs 5 m apart is borderline. 0 = always refocus.", 0.0, 1.0, 0.01, "%.2f", Config.threshold, 0.10,
+        function(v) Config.threshold = v end)
+    ns.addRangeFloat(root .. "/main", "Far-focus speed boost", "Multiplier when focus moves to something farther. 1 = same speed both ways.", 0.5, 3.0, 0.1, "%.1f", Config.farBoost, 1.4,
+        function(v) Config.farBoost = v end)
     ns.addRangeFloat(root .. "/main", "Intensity", "", 0.0, 1.0, 0.05, "%.2f", Config.intensity, 1.0,
         function(v) Config.intensity = v end)
     ns.addSwitch(root .. "/main", "FOV value is vertical", "Turn off if the gaze point lands off-target horizontally.", Config.fovIsVertical, true,
@@ -57,6 +63,18 @@ function Menu.build()
         ns.addSwitch(root .. "/allow", c[2], "On = DoF stays active. Off = DoF switches off.", Config.allow[c[1]], c[3],
             function(v) Config.allow[c[1]] = v end)
     end
+
+    ns.addSubcategory(root .. "/vm", "Weapon and arm zone")
+    ns.addSwitch(root .. "/vm", "Weapon/arm zone", "Looking in the lower-right screen area focuses on your arm or weapon, which the world ray cannot hit.", Config.vm.enabled, true,
+        function(v) Config.vm.enabled = v end)
+    ns.addSwitch(root .. "/vm", "Only when a weapon is drawn", "", Config.vm.requireWeapon, true,
+        function(v) Config.vm.requireWeapon = v end)
+    ns.addRangeFloat(root .. "/vm", "Zone left edge", "0 = left of screen, 1 = right. Zone runs to the right edge.", 0.0, 1.0, 0.01, "%.2f", Config.vm.xMin, 0.55,
+        function(v) Config.vm.xMin = v end)
+    ns.addRangeFloat(root .. "/vm", "Zone top edge", "0 = top of screen, 1 = bottom. Zone runs to the bottom edge.", 0.0, 1.0, 0.01, "%.2f", Config.vm.yMin, 0.45,
+        function(v) Config.vm.yMin = v end)
+    ns.addRangeFloat(root .. "/vm", "Arm/weapon distance (m)", "Focus distance used inside the zone.", 0.3, 2.0, 0.05, "%.2f", Config.vm.distance, 0.7,
+        function(v) Config.vm.distance = v end)
 
     backendSelector(ns, root .. "/backends", "dof", "DoF backend", "auto picks the first one that works.")
     backendSelector(ns, root .. "/backends", "gaze", "Gaze backend", "auto picks the first one that works.")

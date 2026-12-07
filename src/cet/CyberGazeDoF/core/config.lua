@@ -13,7 +13,16 @@ return {
     blurFactor = 1.6,         -- far blur distance = focus * blurFactor + blurOffset
     blurOffset = 1.0,
     maxRay = 150.0,           -- metres; also the focus used when the ray hits nothing
-    smoothing = 6.0,          -- focus easing speed (higher = faster)
+    smoothing = 6.0,          -- focus easing speed (higher = faster); applied in diopters (1/metres)
+
+    -- Eye-focus model (defaults are tunable design values, not hard physiology):
+    latency = 0.30,           -- s the target must stay different before the eye starts to refocus (~0.3 s accommodation latency)
+    threshold = 0.10,         -- dioptres of change ignored (the eye's depth-of-focus dead zone)
+    farBoost = 1.4,           -- speed multiplier when focus moves farther (relaxing is usually faster than focusing near)
+
+    -- Weapon / arm zone: first-person arms and weapon are not hit by the world ray, so gazing in this
+    -- screen rectangle (normalized) focuses at a fixed near distance.
+    vm = { enabled = true, requireWeapon = true, xMin = 0.55, yMin = 0.45, distance = 0.7 },
 
     dwell = 0.15,             -- seconds a gaze must stay put before focus follows it
     dwellRadius = 0.03,       -- normalized screen distance counted as "the same spot"

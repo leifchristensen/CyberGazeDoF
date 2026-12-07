@@ -76,12 +76,38 @@ local function run(dt)
     S.lastDistance, S.lastGroup = d, group
 
     local target = d or Config.maxRay
-    if S.smoothed == nil then S.smoothed = target end
-    S.smoothed = S.smoothed + (target - S.smoothed) * math.min(1.0, step * Config.smoothing)
+    local vmHit = false
+    local vm = Config.vm
+    if Config.mode == "gaze" and vm.enabled and sx >= vm.xMin and sy >= vm.yMin
+        and (not vm.requireWeapon or Gating.weaponDrawn()) then
+        target, vmHit = vm.distance, true
+    end
+    S.vmHit = vmHit
+
+    -- Eye model, worked in dioptres (1/metres): wait `latency` before reacting, ignore changes inside the
+    -- `threshold` dead zone, then ease toward the target (faster when relaxing to far).
+    local tD = 1.0 / math.max(target, 0.2)
+    if S.smoothed == nil then S.curD, S.moving, S.pendT = tD, false, 0 end
+    local err = tD - S.curD
+    if not S.moving then
+        if math.abs(err) > Config.threshold then
+            S.pendT = S.pendT + step
+            if S.pendT >= Config.latency then S.moving = true end
+        else
+            S.pendT = 0
+        end
+    end
+    if S.moving then
+        local rate = Config.smoothing * (err < 0 and Config.farBoost or 1.0)
+        S.curD = S.curD + err * math.min(1.0, step * rate)
+        if math.abs(tD - S.curD) < math.max(Config.threshold * 0.2, 0.005) then S.moving, S.pendT = false, 0 end
+    end
+    S.smoothed = math.min(Config.maxRay, 1.0 / math.max(S.curD, 1e-4))
 
     local blur = S.smoothed * Config.blurFactor + Config.blurOffset
     S.applied = dof.apply(S.smoothed, blur, Config.intensity) or S.applied
-    S.status = string.format("on: gaze %.2f,%.2f  hit %s  focus %.1f m", sx, sy, d and string.format("%.1f m", d) or "none", S.smoothed)
+    S.status = string.format("on: gaze %.2f,%.2f  hit %s%s  focus %.1f m%s", sx, sy, d and string.format("%.1f m", d) or "none",
+        vmHit and " (weapon zone)" or "", S.smoothed, S.moving and " moving" or "")
 end
 
 -- Called every frame. Any error stops DoF control after five in a row, per the fail-safe rule.
